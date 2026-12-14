@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f3fbf">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fichas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Mis fichas</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1f3fbf,#0e1640);--card:light-dark(#fff,#1a2358);--ink:light-dark(#141a33,#eef1ff);--soft:light-dark(#5a6283,#a9b1d6);--line:light-dark(#d9e3ff,#2b3670);--red:#e5484d;--acc:#ffcf3f;--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(40px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+body{-webkit-tap-highlight-color:transparent}
+.backup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:22px}
+.note{color:var(--on);font-size:14px;opacity:.85;margin:10px 0 0}
+#install{background:var(--acc);color:#141a33;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:15px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+#install button{background:none;border:0;font-weight:800;min-height:40px;cursor:pointer;color:#141a33}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0 10px;color:var(--on)}
+h1{font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0;font-weight:800}
+#sync{font-size:13px;opacity:.8}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:rgba(0,0,0,.18);padding:5px;border-radius:14px;margin-bottom:14px}
+nav button{background:none;color:var(--on);border:0;border-radius:10px;min-height:44px;font:600 16px -apple-system,system-ui,sans-serif;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--acc);color:#141a33}
+button,input,textarea,select{font:inherit;font-size:16px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:4px}
+.chips button{flex:none;border:2px solid rgba(255,255,255,.5);background:none;color:var(--on);border-radius:99px;padding:6px 14px;min-height:40px;cursor:pointer;font-weight:600}
+.chips button[aria-pressed=true]{background:var(--on);color:#1f3fbf;border-color:var(--on)}
+.chips b{font-weight:800;margin-left:6px}
+.card{background:var(--card);border-radius:14px;box-shadow:0 10px 0 rgba(0,0,0,.18);overflow:hidden;position:relative}
+.ruled{background-image:linear-gradient(var(--card) 0 54px,transparent 54px),repeating-linear-gradient(to bottom,transparent 0 31px,var(--line) 31px 32px)}
+.ruled::before{content:"";position:absolute;left:0;right:0;top:52px;height:2px;background:var(--red);opacity:.85}
+.face{min-height:clamp(260px,46vh,420px);padding:14px 22px 22px;display:flex;flex-direction:column;cursor:pointer}
+.meta{display:flex;justify-content:space-between;gap:8px;color:var(--soft);font-size:14px;height:38px;align-items:center}
+.q{font-size:clamp(22px,5.5vw,30px);font-weight:600;line-height:1.3;margin:auto 0;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;padding:18px 0}
+.a{border-top:2px dashed var(--soft);font-size:clamp(19px,4.6vw,24px);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;padding:18px 0 4px}
+.hint{text-align:center;color:var(--soft);font-size:14px}
+.row{display:grid;gap:8px;margin-top:16px}
+.r4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.btn{border:0;border-radius:12px;min-height:52px;padding:8px 12px;font-weight:800;cursor:pointer;background:var(--acc);color:#141a33}
+.btn.ghost{background:rgba(255,255,255,.14);color:var(--on);font-weight:600}
+.btn.wide{width:100%}
+.rate button{border:0;border-radius:12px;min-height:60px;cursor:pointer;font-weight:800;color:#141a33;line-height:1.2;padding:6px 2px}
+.rate small{display:block;font-weight:600;font-size:13px;opacity:.75}
+.rate .g0{background:#ff8f8a}.rate .g1{background:#ffd27a}.rate .g2{background:#8fe3a8}.rate .g3{background:#9cc8ff}
+.empty{padding:34px 22px;text-align:center}
+.empty h2{font-size:28px;line-height:1.1;margin:30px 0 8px}
+.empty p{color:var(--soft);margin:0 0 18px}
+form.card{padding:14px 18px 20px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+label span{color:var(--soft);font-weight:400}
+input,textarea,select{width:100%;border:2px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink)}
+textarea{min-height:96px;resize:vertical}
+#bulk textarea{min-height:160px}
+details{margin-top:16px;color:var(--on)}
+details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details .card{padding:14px 18px 18px;color:var(--ink)}
+.stats{display:flex;justify-content:center;gap:22px;color:var(--on);margin-top:16px;font-size:15px;flex-wrap:wrap}
+.stats b{font-size:24px;display:block;text-align:center;line-height:1.1}
+.list{display:grid;gap:10px}
+.item{background:var(--card);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:start}
+.item .f{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.item .b{color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;grid-column:1}
+.item .d{font-size:13px;color:var(--soft);grid-column:1}
+.item .acts{grid-row:1/span 3;grid-column:2;display:flex;flex-direction:column;gap:6px}
+.item .acts button{border:2px solid var(--line);background:none;color:var(--ink);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:600}
+.item .acts .del{color:var(--red)}
+.item .acts .del.sure{background:var(--red);color:#fff;border-color:var(--red)}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px}
+.count{color:var(--on);font-size:14px;margin:0 0 10px}
+#toast{position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;top:max(12px,env(safe-area-inset-top,0px));background:#141a33;color:#fff;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;display:flex;gap:14px;align-items:center;z-index:5;max-width:calc(100vw - 32px)}
+#toast.on{opacity:1;pointer-events:auto}
+#toast button{background:none;border:0;color:var(--acc);font-weight:800;min-height:40px;cursor:pointer}
+.hide{display:none!important}
+@media(max-width:420px){.r4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Mis fichas</h1><span id="sync">Guardado en este iPhone</span></header>
+<div id="install" class="hide"><span>Para tenerla como app: pulsa Compartir y luego «Añadir a pantalla de inicio».</span><button type="button" id="installX" aria-label="Cerrar">✕</button></div>
+<nav>
+<button id="t-study" data-v="study">Estudiar</button>
+<button id="t-add" data-v="add">Añadir</button>
+<button id="t-list" data-v="list">Mis tarjetas</button>
+</nav>
+
+<section id="v-study">
+<div class="chips" id="decks1"></div>
+<div id="studyBox"></div>
+<div class="stats" id="stats"></div>
+</section>
+
+<section id="v-add" class="hide">
+<form class="card" id="addForm" autocomplete="off">
+<label for="f-deck">Mazo <span>(tema)</span></label>
+<input id="f-deck" list="deckNames" placeholder="Por ejemplo: Inglés">
+<datalist id="deckNames"></datalist>
+<label for="f-front">Anverso <span>(la pregunta)</span></label>
+<textarea id="f-front" required></textarea>
+<label for="f-back">Reverso <span>(la respuesta)</span></label>
+<textarea id="f-back" required></textarea>
+<div class="row"><button class="btn wide" type="submit">Guardar y añadir otra</button></div>
+</form>
+<details id="bulk">
+<summary>Pegar muchas de golpe</summary>
+<div class="card">
+<p style="margin:0">Una tarjeta por línea: <b>anverso | reverso</b>. También vale separar con punto y coma o tabulador (copiado de Excel o Google Sheets).</p>
+<label for="b-text">Tarjetas</label>
+<textarea id="b-text" placeholder="perro | dog&#10;gato | cat&#10;casa | house"></textarea>
+<p class="hint" id="b-prev" style="text-align:left">0 tarjetas detectadas</p>
+<div class="row"><button class="btn wide" id="b-go" type="button">Añadir al mazo</button></div>
+</div>
+</details>
+</section>
+
+<section id="v-list" class="hide">
+<div class="chips" id="decks2"></div>
+<div class="tools">
+<input id="q" type="search" placeholder="Buscar en tus tarjetas">
+<button class="btn ghost" id="copyAll" type="button">Copiar</button>
+</div>
+<p class="count" id="lcount"></p>
+<div class="list" id="list"></div>
+<div class="backup">
+<button class="btn ghost" id="exp" type="button">Guardar copia de seguridad</button>
+<button class="btn ghost" id="impBtn" type="button">Recuperar copia</button>
+</div>
+<input type="file" id="imp" accept=".json,application/json" class="hide">
+<p class="note">Tus tarjetas viven solo en este iPhone. Guarda una copia de vez en cuando en Archivos o iCloud Drive.</p>
+</section>
+</main>
+<div id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Deshacer</button></div>
+
+<script>
+{
+const LS='fichas.v1', MIN=60e3, DAY=864e5;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+const cards=new Map();
+const st={view:'study',deck:'',cram:false,cur:null,shown:false,undo:null,q:'',done:0};
+
+// ---------- almacenamiento ----------
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify([...cards.values()]))}catch(e){}}
+function loadLocal(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
+function put(c){cards.set(c.id,c);saveLocal();}
+function del(id){cards.delete(id);saveLocal();}
+for(const c of loadLocal()) if(c&&c.id) cards.set(c.id,c);
+
+// ---------- repetición espaciada ----------
+function newCard(front,back,deck){return{id:uid(),front,back,deck:deck||'General',due:Date.now(),ivl:0,ease:2.5,reps:0,lapses:0,created:Date.now()}}
+function next(c,g){
+  const n={...c},now=Date.now();
+  let ivl=c.ivl||0,ease=c.ease||2.5;
+  if(g===0){ease=Math.max(1.3,ease-.2);if(c.reps)n.lapses=(c.lapses||0)+1;ivl=0;n.due=now+MIN;}
+  else if(g===1){ease=Math.max(1.3,ease-.15);if(ivl<1){n.due=now+10*MIN;ivl=0;}else{ivl=Math.max(1,ivl*1.2);n.due=now+ivl*DAY;}}
+  else if(g===2){ivl=ivl<1?1:Math.max(ivl+1,ivl*ease);n.due=now+ivl*DAY;}
+  else{ease+=.15;ivl=ivl<1?4:Math.max(ivl+2,ivl*ease*1.3);n.due=now+ivl*DAY;}
+  n.ivl=Math.round(ivl*10)/10;n.ease=Math.round(ease*100)/100;n.reps=(c.reps||0)+1;n.last=now;
+  return n;
+}
+function human(ms){
+  const m=Math.round(ms/MIN);
+  if(m<2) return '<1 min'; if(m<60) return m+' min';
+  const d=ms/DAY; if(d<1) return Math.round(ms/36e5)+' h';
+  if(d<31) return Math.round(d)+' d'; if(d<365) return Math.round(d/30)+' mes';
+  return (d/365).toFixed(1)+' años';
+}
+
+// ---------- datos derivados ----------
+const all=()=>[...cards.values()];
+const inDeck=c=>!st.deck||c.deck===st.deck;
+const decks=()=>[...new Set(all().map(c=>c.deck))].sort((a,b)=>a.localeCompare(b,'es'));
+const dueOf=list=>{const now=Date.now();return list.filter(c=>c.due<=now)};
+function queue(){
+  const pool=all().filter(inDeck);
+  if(st.cram) return pool.sort((a,b)=>(a.last||0)-(b.last||0));
+  return dueOf(pool).sort((a,b)=>a.due-b.due);
+}
+
+// ---------- vistas ----------
+function chips(el){
+  const ds=decks(),now=Date.now();
+  const n=d=>all().filter(c=>(!d||c.deck===d)&&c.due<=now).length;
+  el.innerHTML=[['',`Todos`],...ds.map(d=>[d,d])].map(([v,t])=>
+    `<button type="button" data-d="${esc(v)}" aria-pressed="${st.deck===v}">${esc(t)}${n(v)?`<b>${n(v)}</b>`:''}</button>`).join('');
+  el.classList.toggle('hide',!ds.length);
+}
+
+function renderStudy(){
+  const box=$('#studyBox');
+  if(!cards.size){
+    box.innerHTML=`<div class="card ruled empty"><h2>Aún no tienes tarjetas</h2><p>Escribe un anverso y un reverso y empieza a estudiar.</p><button class="btn" type="button" data-go="add">Crear mi primera tarjeta</button></div>`;
+    $('#stats').innerHTML='';return;
+  }
+  const q=queue();
+  if(!st.cur||!q.find(c=>c.id===st.cur)){st.cur=q[0]?.id||null;st.shown=false;}
+  const c=cards.get(st.cur);
+  if(!c){
+    const pool=all().filter(inDeck),soon=pool.reduce((m,x)=>Math.min(m,x.due),Infinity);
+    box.innerHTML=`<div class="card ruled empty"><h2>¡Al día!</h2><p>${st.done?`Has repasado ${st.done} tarjeta${st.done>1?'s':''}. `:''}${isFinite(soon)?'La próxima toca dentro de '+human(soon-Date.now())+'.':''}</p><button class="btn" type="button" id="cramBtn">Repasar igualmente</button></div>`;
+  }else{
+    const prev=[0,1,2,3].map(g=>human(next(c,g).due-Date.now()));
+    box.innerHTML=`<div class="card ruled"><div class="face" id="face" role="button" tabindex="0" aria-label="Mostrar respuesta">
+      <div class="meta"><span>${esc(c.deck)}</span><span>${st.cram?'Repaso libre':(q.length+' pendiente'+(q.length>1?'s':''))}</span></div>
+      <div class="q">${esc(c.front)}</div>
+      ${st.shown?`<div class="a">${esc(c.back)}</div>`:`<div class="hint">Toca para ver la respuesta</div>`}
+    </div></div>
+    ${st.shown?`<div class="row r4 rate">${['Otra vez','Difícil','Bien','Fácil'].map((t,g)=>`<button type="button" class="g${g}" data-g="${g}">${t}<small>${prev[g]}</small></button>`).join('')}</div>`
+      :`<div class="row"><button class="btn wide" type="button" id="showBtn">Mostrar respuesta</button></div>`}
+    ${st.cram?`<div class="row"><button class="btn ghost" type="button" id="stopCram">Terminar repaso libre</button></div>`:''}`;
+  }
+  const pool=all().filter(inDeck),now=Date.now();
+  const learned=pool.filter(x=>x.ivl>=21).length,fresh=pool.filter(x=>!x.reps).length;
+  $('#stats').innerHTML=[[dueOf(pool).length,'para hoy'],[fresh,'nuevas'],[learned,'dominadas'],[pool.length,'en total']]
+    .map(([n,t])=>`<div><b>${n}</b>${t}</div>`).join('');
+}
+
+function renderList(){
+  const q=st.q.trim().toLowerCase();
+  const items=all().filter(inDeck).filter(c=>!q||(c.front+' '+c.back+' '+c.deck).toLowerCase().includes(q))
+    .sort((a,b)=>(b.created||0)-(a.created||0));
+  $('#lcount').textContent=items.length+' tarjeta'+(items.length===1?'':'s');
+  const now=Date.now();
+  $('#list').innerHTML=items.length?items.map(c=>st.edit===c.id?
+    `<form class="item" data-edit="${esc(c.id)}" style="grid-template-columns:1fr">
+      <label for="e-deck">Mazo</label><input id="e-deck" value="${esc(c.deck)}" list="deckNames">
+      <label for="e-front">Anverso</label><textarea id="e-front">${esc(c.front)}</textarea>
+      <label for="e-back">Reverso</label><textarea id="e-back">${esc(c.back)}</textarea>
+      <div class="row" style="grid-template-columns:1fr 1fr"><button class="btn ghost" style="background:var(--line);color:var(--ink)" type="button" data-cancel>Cancelar</button><button class="btn" type="submit">Guardar</button></div>
+    </form>`:
+    `<div class="item"><div class="f">${esc(c.front)}</div><div class="b">${esc(c.back)}</div>
+     <div class="d">${esc(c.deck)} · ${c.reps?(c.due<=now?'toca hoy':'en '+human(c.due-now)):'nueva'}</div>
+     <div class="acts"><button type="button" data-e="${esc(c.id)}">Editar</button><button type="button" class="del" data-x="${esc(c.id)}">Borrar</button></div></div>`).join('')
+    :`<p class="count">${cards.size?'Nada coincide con la búsqueda.':'Todavía no hay tarjetas.'}</p>`;
+}
+
+function render(keepFocus){
+  for(const v of ['study','add','list']){$('#v-'+v).classList.toggle('hide',st.view!==v);$('#t-'+v).setAttribute('aria-pressed',st.view===v);}
+  $('#deckNames').innerHTML=decks().map(d=>`<option value="${esc(d)}">`).join('');
+  if(st.view==='study'){chips($('#decks1'));renderStudy();}
+  if(st.view==='list'){chips($('#decks2'));if(!(keepFocus&&document.activeElement?.closest('[data-edit]')))renderList();}
+}
+
+// ---------- aviso con deshacer ----------
+let tt;
+function toast(msg,undo){
+  $('#toastMsg').textContent=msg;st.undo=undo||null;$('#toastUndo').classList.toggle('hide',!undo);
+  $('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),4000);
+}
+$('#toastUndo').onclick=()=>{st.undo?.();st.undo=null;$('#toast').classList.remove('on');render();};
+
+// ---------- acciones ----------
+function go(v){st.view=v;st.edit=null;render();if(v==='add')setTimeout(()=>$('#f-front').focus(),0);}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+
+function reveal(){if(st.cur&&!st.shown){st.shown=true;renderStudy();}}
+function rate(g){
+  const c=cards.get(st.cur);if(!c)return;
+  const before={...c};put(next(c,g));st.done++;st.cur=null;st.shown=false;
+  toast(['Otra vez','Difícil','Bien','Fácil'][g],()=>{put(before);st.done--;st.cur=before.id;st.shown=true;});
+  renderStudy();
+}
+$('#v-study').addEventListener('click',e=>{
+  const t=e.target.closest('button,#face');if(!t)return;
+  if(t.dataset.d!==undefined){st.deck=t.dataset.d;st.cur=null;st.shown=false;render();}
+  else if(t.dataset.go)go(t.dataset.go);
+  else if(t.dataset.g)rate(+t.dataset.g);
+  else if(t.id==='showBtn'||t.id==='face')reveal();
+  else if(t.id==='cramBtn'){st.cram=true;st.cur=null;renderStudy();}
+  else if(t.id==='stopCram'){st.cram=false;st.cur=null;renderStudy();}
+});
+document.addEventListener('keydown',e=>{
+  if(st.view!=='study'||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if((e.key===' '||e.key==='Enter')&&!st.shown&&st.cur){e.preventDefault();reveal();}
+  else if(st.shown&&'1234'.includes(e.key)&&e.key.length===1)rate(+e.key-1);
+});
+
+// añadir
+try{$('#f-deck').value=localStorage.getItem(LS+'.deck')||''}catch(e){}
+$('#addForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=$('#f-front').value.trim(),b=$('#f-back').value.trim(),d=$('#f-deck').value.trim()||'General';
+  if(!f||!b)return;
+  const c=newCard(f,b,d);put(c);
+  try{localStorage.setItem(LS+'.deck',d)}catch(e){}
+  $('#f-front').value='';$('#f-back').value='';$('#f-front').focus();
+  toast('Tarjeta guardada en «'+d+'»',()=>del(c.id));
+  render();
+});
+$('#addForm').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('#addForm').requestSubmit();}});
+function parse(text){
+  return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+    const sep=l.includes('\t')?'\t':l.includes('|')?'|':l.includes(';')?';':null;
+    if(!sep)return null;const i=l.indexOf(sep);
+    const f=l.slice(0,i).trim(),b=l.slice(i+1).trim();return f&&b?[f,b]:null;
+  }).filter(Boolean);
+}
+$('#b-text').addEventListener('input',()=>{const n=parse($('#b-text').value).length;$('#b-prev').textContent=n+' tarjeta'+(n===1?'':'s')+' detectada'+(n===1?'':'s');});
+$('#b-go').onclick=()=>{
+  const rows=parse($('#b-text').value);if(!rows.length){$('#b-prev').textContent='No encuentro tarjetas: usa anverso | reverso, una por línea.';return;}
+  const d=$('#f-deck').value.trim()||'General';
+  const made=rows.map(([f,b],i)=>{const c=newCard(f,b,d);c.created+=i;c.due+=i;return c});
+  made.forEach(put);
+  $('#b-text').value='';$('#b-prev').textContent='0 tarjetas detectadas';
+  toast(made.length+' tarjetas añadidas a «'+d+'»',()=>made.forEach(c=>del(c.id)));
+  render();
+};
+
+// lista
+$('#q').addEventListener('input',e=>{st.q=e.target.value;renderList();});
+$('#v-list').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.d!==undefined){st.deck=t.dataset.d;render();}
+  else if(t.dataset.e){st.edit=t.dataset.e;renderList();setTimeout(()=>$('#e-front')?.focus(),0);}
+  else if(t.hasAttribute('data-cancel')){st.edit=null;renderList();}
+  else if(t.dataset.x){
+    if(!t.classList.contains('sure')){t.classList.add('sure');t.textContent='¿Seguro?';setTimeout(()=>{if(t.isConnected){t.classList.remove('sure');t.textContent='Borrar';}},3000);return;}
+    const c={...cards.get(t.dataset.x)};del(c.id);toast('Tarjeta borrada',()=>put(c));render();
+  }
+});
+$('#v-list').addEventListener('submit',e=>{
+  e.preventDefault();const id=e.target.dataset.edit,c=cards.get(id);if(!c)return;
+  const f=$('#e-front').value.trim(),b=$('#e-back').value.trim();if(!f||!b)return;
+  const before={...c};put({...c,front:f,back:b,deck:$('#e-deck').value.trim()||'General'});
+  st.edit=null;toast('Cambios guardados',()=>put(before));render();
+});
+$('#copyAll').onclick=async()=>{
+  const txt=all().filter(inDeck).map(c=>c.front.replace(/\s*\n\s*/g,' ')+' | '+c.back.replace(/\s*\n\s*/g,' ')).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('Copiadas como texto (anverso | reverso)');}catch(e){toast('No se pudo copiar');}
+};
+
+// copia de seguridad
+$('#exp').onclick=async()=>{
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name='fichas-'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json';
+  const blob=new Blob([JSON.stringify({app:'fichas',v:1,cards:all()},null,1)],{type:'application/json'});
+  const file=new File([blob],name,{type:'application/json'});
+  try{
+    if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return;}
+  }catch(e){if(e.name==='AbortError')return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+};
+$('#impBtn').onclick=()=>$('#imp').click();
+$('#imp').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());const list=Array.isArray(data)?data:data.cards;
+    let n=0;for(const c of list||[]) if(c&&c.id&&c.front&&c.back){const old=cards.get(c.id);if(!old||(c.last||0)>=(old.last||0)){cards.set(c.id,c);n++;}}
+    saveLocal();toast(n+' tarjetas recuperadas');render();
+  }catch(err){toast('Ese archivo no es una copia de Mis fichas');}
+};
+
+st.view=cards.size?'study':'add';
+render();
+try{navigator.storage?.persist?.()}catch(e){}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+{
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  let closed=false;try{closed=localStorage.getItem(LS+'.hint')==='1'}catch(e){}
+  if(!standalone&&!closed&&/iPhone|iPad|iPod/.test(navigator.userAgent)) $('#install').classList.remove('hide');
+  $('#installX').onclick=()=>{$('#install').classList.add('hide');try{localStorage.setItem(LS+'.hint','1')}catch(e){}};
+}
+setInterval(()=>{if(st.view==='study'&&!st.shown)renderStudy();},60000);
+}
+</script>
+</body>
+</html>
