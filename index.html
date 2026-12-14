@@ -130,7 +130,7 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 </form>
 <div class="card csv">
 <h2>Importar un mazo desde CSV</h2>
-<p>Elige un archivo .csv con el anverso en la primera columna y el reverso en la segunda. Sirve uno exportado de Excel, Numbers, Google Sheets o Anki.</p>
+<p>Elige un archivo .csv con una tarjeta por línea: <b>anverso;reverso</b>, separados por punto y coma. Las comas, puntos y comillas del texto se respetan. Sirve uno guardado desde Excel, Numbers o Google Sheets con punto y coma.</p>
 <button class="btn wide" id="c-pick" type="button">Elegir archivo CSV</button>
 <input type="file" id="c-file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" class="hide">
 <div id="c-box" class="hide">
@@ -145,9 +145,9 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <details id="bulk">
 <summary>Pegar muchas de golpe</summary>
 <div class="card">
-<p style="margin:0">Una tarjeta por línea: <b>anverso | reverso</b>. También vale separar con punto y coma o tabulador (copiado de Excel o Google Sheets).</p>
+<p style="margin:0">Una tarjeta por línea: <b>anverso;reverso</b>, separados por punto y coma. Las comas, puntos y comillas del texto se respetan.</p>
 <label for="b-text">Tarjetas</label>
-<textarea id="b-text" placeholder="perro | dog&#10;gato | cat&#10;casa | house"></textarea>
+<textarea id="b-text" placeholder="perro;dog&#10;¿Qué dijo?;Dijo: &quot;hola, buenas&quot;."></textarea>
 <p class="hint" id="b-prev" style="text-align:left">0 tarjetas detectadas</p>
 <div class="row"><button class="btn wide" id="b-go" type="button">Añadir al mazo</button></div>
 </div>
@@ -373,14 +373,14 @@ $('#addForm').addEventListener('submit',e=>{
 $('#addForm').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('#addForm').requestSubmit();}});
 function parse(text){
   return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
-    const sep=l.includes('\t')?'\t':l.includes('|')?'|':l.includes(';')?';':null;
+    const sep=l.includes(';')?';':null;
     if(!sep)return null;const i=l.indexOf(sep);
     const f=l.slice(0,i).trim(),b=l.slice(i+1).trim();return f&&b?[f,b]:null;
   }).filter(Boolean);
 }
 $('#b-text').addEventListener('input',()=>{const n=parse($('#b-text').value).length;$('#b-prev').textContent=n+' tarjeta'+(n===1?'':'s')+' detectada'+(n===1?'':'s');});
 $('#b-go').onclick=()=>{
-  const rows=parse($('#b-text').value);if(!rows.length){$('#b-prev').textContent='No encuentro tarjetas: usa anverso | reverso, una por línea.';return;}
+  const rows=parse($('#b-text').value);if(!rows.length){$('#b-prev').textContent='No encuentro tarjetas: usa anverso;reverso, una por línea.';return;}
   const d=$('#f-deck').value.trim()||'General';
   const made=rows.map(([f,b],i)=>{const c=newCard(f,b,d);c.created+=i;c.due+=i;return c});
   made.forEach(put);
@@ -390,24 +390,28 @@ $('#b-go').onclick=()=>{
 };
 
 // ---------- importar CSV ----------
-function csvRows(text,sep){
+// Lee el CSV separado por punto y coma. Las comillas solo se tratan como "envoltorio" cuando
+// rodean el campo entero (como lo guarda Excel); si no, se quedan como parte del texto.
+function csvRows(text,sep,noQuotes){
   const rows=[];let row=[],cell='',q=false;
+  const ends=i=>i>=text.length||text[i]===sep||text[i]==='\n'||text[i]==='\r';
   for(let i=0;i<text.length;i++){
     const ch=text[i];
-    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=ch;}
-    else if(ch==='"'&&cell.trim()==='')q=true,cell='';
+    if(q){
+      if(ch==='"'){
+        if(text[i+1]==='"'){cell+='"';i++;}
+        else if(ends(i+1))q=false;
+        else{cell='"'+cell+'"';q=false;}   // no era un campo entre comillas: se respeta tal cual
+      }else cell+=ch;
+    }
+    else if(ch==='"'&&!noQuotes&&cell.trim()==='')q=true,cell='';
     else if(ch===sep){row.push(cell);cell='';}
     else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
     else cell+=ch;
   }
+  if(q&&!noQuotes) return csvRows(text,sep,true); // comillas sin cerrar: se leen como texto normal
   row.push(cell);rows.push(row);
   return rows.map(r=>r.map(c=>c.trim())).filter(r=>r.some(Boolean));
-}
-function guessSep(text){
-  const lines=text.split(/\r?\n/).filter(l=>l.trim()).slice(0,10).map(l=>l.replace(/"[^"]*"/g,''));
-  let best=',',score=0;
-  for(const sep of ['\t',';',',','|']){const n=lines.filter(l=>l.includes(sep)).length;if(n>score){score=n;best=sep;}}
-  return best;
 }
 const HEAD={front:/^(anverso|frente|pregunta|front|question|t[eé]rmino|palabra|cara ?(a|1))$/i,back:/^(reverso|respuesta|back|answer|definici[oó]n|significado|traducci[oó]n|cara ?(b|2))$/i,deck:/^(mazo|deck|tema)$/i};
 const imp={rows:[],cols:{f:0,b:1,d:-1},head:false};
@@ -418,7 +422,7 @@ function readCols(row){
 }
 function cardsFromCsv(){
   const {f,b,d}=imp.cols,def=$('#c-deck').value.trim()||'General';
-  return imp.rows.slice($('#c-head').checked?1:0).map(r=>({front:r[f]||'',back:r[b]||'',deck:(d>=0&&r[d])||def})).filter(c=>c.front&&c.back);
+  return imp.rows.slice($('#c-head').checked?1:0).map(r=>({front:r[f]||'',back:(d<0&&f===0&&b===1?r.slice(1).join('; '):r[b])||'',deck:(d>=0&&r[d])||def})).filter(c=>c.front&&c.back);
 }
 function showCsv(){
   const list=cardsFromCsv(),have=new Set(all().map(c=>c.deck+'\n'+c.front+'\n'+c.back));
@@ -428,7 +432,7 @@ function showCsv(){
   $('#c-info').textContent=list.length&&list.length===dup?'Todas las tarjetas de este archivo ya las tenías.':list.length?
     `Se crearán ${list.length-dup} tarjetas`+(decksIn.length>1?` en ${decksIn.length} mazos (${decksIn.slice(0,4).join(', ')}${decksIn.length>4?'…':''})`:'')+'.'+
     (dup?` ${dup} ya las tenías y no se repetirán.`:'')+(skipped>0?` ${skipped} fila${skipped>1?'s':''} sin anverso o reverso se ignora${skipped>1?'n':''}.`:'')
-    :'No encuentro tarjetas: el archivo necesita al menos dos columnas (anverso y reverso).';
+    :'No encuentro tarjetas: cada línea necesita anverso;reverso, separados por punto y coma.';
   $('#c-prev').innerHTML=list.slice(0,3).map(c=>`<div><span>${esc(c.front)}</span><i>→</i><span>${esc(c.back)}</span></div>`).join('')+(list.length>3?`<p class="hint" style="text-align:left;margin:0">y ${list.length-3} más…</p>`:'');
   $('#c-go').disabled=!(list.length-dup);
   $('#c-go').style.opacity=$('#c-go').disabled?.5:1;
@@ -441,8 +445,8 @@ $('#c-file').onchange=async e=>{
   text=text.replace(/^﻿/,'');
   // Archivos exportados de Anki: quitar líneas "#separator:tab", "#html:true"… y el HTML de los campos
   imp.html=/^#html:true/mi.test(text);
-  text=text.replace(/^(#[a-z ]+:.*(\r?\n|$))+/i,'');
-  imp.rows=csvRows(text,guessSep(text));
+  const sep=/^#separator:tab/mi.test(text)?'\t':';'; // solo punto y coma (o tabulador en archivos de Anki)
+  imp.rows=csvRows(text.replace(/^(#[a-z ]+:.*(\r?\n|$))+/i,''),sep);
   if(imp.html){const tmp=document.createElement('textarea');
     const clean=v=>{tmp.innerHTML=v.replace(/<br\s*\/?>/gi,'\n').replace(/<\/(div|p)>/gi,'\n').replace(/<[^>]*>/g,'');return tmp.value.trim();};
     imp.rows=imp.rows.map(r=>r.map(clean));}
@@ -485,8 +489,8 @@ $('#v-list').addEventListener('submit',e=>{
   st.edit=null;toast('Cambios guardados',()=>put(before));render();
 });
 $('#copyAll').onclick=async()=>{
-  const txt=all().filter(inDeck).map(c=>c.front.replace(/\s*\n\s*/g,' ')+' | '+c.back.replace(/\s*\n\s*/g,' ')).join('\n');
-  try{await navigator.clipboard.writeText(txt);toast('Copiadas como texto (anverso | reverso)');}catch(e){toast('No se pudo copiar');}
+  const txt=all().filter(inDeck).map(c=>c.front.replace(/\s*\n\s*/g,' ')+';'+c.back.replace(/\s*\n\s*/g,' ')).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('Copiadas como texto (anverso;reverso)');}catch(e){toast('No se pudo copiar');}
 };
 
 // límite de nuevas
