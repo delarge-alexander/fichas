@@ -62,6 +62,17 @@ input,textarea,select{width:100%;border:2px solid var(--line);border-radius:10px
 textarea{min-height:96px;resize:vertical}
 #bulk textarea{min-height:160px}
 details{margin-top:16px;color:var(--on)}
+.csv{margin-top:16px;padding:16px 18px 18px}
+.csv h2{font-size:20px;line-height:1.2;margin:0 0 6px}
+.csv p{margin:0 0 12px;color:var(--soft)}
+.cinfo{color:var(--ink)!important;font-weight:600;margin:12px 0 8px!important}
+.cprev{display:grid;gap:6px;margin-bottom:6px}
+.cprev div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px}
+.cprev span{overflow-wrap:anywhere}.cprev i{color:var(--soft);font-style:normal}
+.chk{display:flex;gap:10px;align-items:center;font-weight:400;min-height:44px}
+.chk input{width:22px;height:22px;flex:none}
+.r2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.btn.alt{background:var(--line);color:var(--ink)}
 details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details .card{padding:14px 18px 18px;color:var(--ink)}
 .stats{display:flex;justify-content:center;gap:22px;color:var(--on);margin-top:16px;font-size:15px;flex-wrap:wrap}
@@ -117,6 +128,20 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <textarea id="f-back" required></textarea>
 <div class="row"><button class="btn wide" type="submit">Guardar y añadir otra</button></div>
 </form>
+<div class="card csv">
+<h2>Importar un mazo desde CSV</h2>
+<p>Elige un archivo .csv con el anverso en la primera columna y el reverso en la segunda. Sirve uno exportado de Excel, Numbers, Google Sheets o Anki.</p>
+<button class="btn wide" id="c-pick" type="button">Elegir archivo CSV</button>
+<input type="file" id="c-file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" class="hide">
+<div id="c-box" class="hide">
+<label for="c-deck">Nombre del mazo</label>
+<input id="c-deck" list="deckNames">
+<p id="c-info" class="cinfo"></p>
+<div id="c-prev" class="cprev"></div>
+<label class="chk" for="c-head"><input type="checkbox" id="c-head"> La primera fila son títulos, no una tarjeta</label>
+<div class="row r2"><button class="btn ghost alt" id="c-cancel" type="button">Cancelar</button><button class="btn" id="c-go" type="button">Crear mazo</button></div>
+</div>
+</div>
 <details id="bulk">
 <summary>Pegar muchas de golpe</summary>
 <div class="card">
@@ -361,6 +386,83 @@ $('#b-go').onclick=()=>{
   made.forEach(put);
   $('#b-text').value='';$('#b-prev').textContent='0 tarjetas detectadas';
   toast(made.length+' tarjetas añadidas a «'+d+'»',()=>made.forEach(c=>del(c.id)));
+  render();
+};
+
+// ---------- importar CSV ----------
+function csvRows(text,sep){
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=ch;}
+    else if(ch==='"'&&cell.trim()==='')q=true,cell='';
+    else if(ch===sep){row.push(cell);cell='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+    else cell+=ch;
+  }
+  row.push(cell);rows.push(row);
+  return rows.map(r=>r.map(c=>c.trim())).filter(r=>r.some(Boolean));
+}
+function guessSep(text){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim()).slice(0,10).map(l=>l.replace(/"[^"]*"/g,''));
+  let best=',',score=0;
+  for(const sep of ['\t',';',',','|']){const n=lines.filter(l=>l.includes(sep)).length;if(n>score){score=n;best=sep;}}
+  return best;
+}
+const HEAD={front:/^(anverso|frente|pregunta|front|question|t[eé]rmino|palabra|cara ?(a|1))$/i,back:/^(reverso|respuesta|back|answer|definici[oó]n|significado|traducci[oó]n|cara ?(b|2))$/i,deck:/^(mazo|deck|tema)$/i};
+const imp={rows:[],cols:{f:0,b:1,d:-1},head:false};
+function readCols(row){
+  const find=re=>row.findIndex(c=>re.test(c));
+  const f=find(HEAD.front),b=find(HEAD.back),d=find(HEAD.deck);
+  return {f:f>=0?f:0,b:b>=0?b:(f===1?0:1),d,isHead:f>=0||b>=0||d>=0};
+}
+function cardsFromCsv(){
+  const {f,b,d}=imp.cols,def=$('#c-deck').value.trim()||'General';
+  return imp.rows.slice($('#c-head').checked?1:0).map(r=>({front:r[f]||'',back:r[b]||'',deck:(d>=0&&r[d])||def})).filter(c=>c.front&&c.back);
+}
+function showCsv(){
+  const list=cardsFromCsv(),have=new Set(all().map(c=>c.deck+'\n'+c.front+'\n'+c.back));
+  const dup=list.filter(c=>have.has(c.deck+'\n'+c.front+'\n'+c.back)).length;
+  const skipped=imp.rows.length-($('#c-head').checked?1:0)-list.length;
+  const decksIn=[...new Set(list.map(c=>c.deck))];
+  $('#c-info').textContent=list.length&&list.length===dup?'Todas las tarjetas de este archivo ya las tenías.':list.length?
+    `Se crearán ${list.length-dup} tarjetas`+(decksIn.length>1?` en ${decksIn.length} mazos (${decksIn.slice(0,4).join(', ')}${decksIn.length>4?'…':''})`:'')+'.'+
+    (dup?` ${dup} ya las tenías y no se repetirán.`:'')+(skipped>0?` ${skipped} fila${skipped>1?'s':''} sin anverso o reverso se ignora${skipped>1?'n':''}.`:'')
+    :'No encuentro tarjetas: el archivo necesita al menos dos columnas (anverso y reverso).';
+  $('#c-prev').innerHTML=list.slice(0,3).map(c=>`<div><span>${esc(c.front)}</span><i>→</i><span>${esc(c.back)}</span></div>`).join('')+(list.length>3?`<p class="hint" style="text-align:left;margin:0">y ${list.length-3} más…</p>`:'');
+  $('#c-go').disabled=!(list.length-dup);
+  $('#c-go').style.opacity=$('#c-go').disabled?.5:1;
+}
+$('#c-pick').onclick=()=>$('#c-file').click();
+$('#c-file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  const buf=await file.arrayBuffer();let text;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(err){text=new TextDecoder('windows-1252').decode(buf);}
+  text=text.replace(/^﻿/,'');
+  // Archivos exportados de Anki: quitar líneas "#separator:tab", "#html:true"… y el HTML de los campos
+  imp.html=/^#html:true/mi.test(text);
+  text=text.replace(/^(#[a-z ]+:.*(\r?\n|$))+/i,'');
+  imp.rows=csvRows(text,guessSep(text));
+  if(imp.html){const tmp=document.createElement('textarea');
+    const clean=v=>{tmp.innerHTML=v.replace(/<br\s*\/?>/gi,'\n').replace(/<\/(div|p)>/gi,'\n').replace(/<[^>]*>/g,'');return tmp.value.trim();};
+    imp.rows=imp.rows.map(r=>r.map(clean));}
+  const cols=imp.rows[0]?readCols(imp.rows[0]):{f:0,b:1,d:-1,isHead:false};
+  imp.cols=cols;$('#c-head').checked=cols.isHead;
+  $('#c-deck').value=file.name.replace(/\.(csv|tsv|txt)$/i,'').replace(/[_]+/g,' ').trim()||'General';
+  $('#c-box').classList.remove('hide');$('#c-pick').textContent='Elegir otro archivo';
+  showCsv();
+};
+$('#c-deck').addEventListener('input',showCsv);
+$('#c-head').addEventListener('change',showCsv);
+function closeCsv(){imp.rows=[];$('#c-box').classList.add('hide');$('#c-pick').textContent='Elegir archivo CSV';}
+$('#c-cancel').onclick=closeCsv;
+$('#c-go').onclick=()=>{
+  const have=new Set(all().map(c=>c.deck+'\n'+c.front+'\n'+c.back));
+  const made=cardsFromCsv().filter(c=>!have.has(c.deck+'\n'+c.front+'\n'+c.back)).map((x,i)=>{const c=newCard(x.front,x.back,x.deck);c.created+=i;c.due+=i;return c});
+  if(!made.length)return;
+  made.forEach(put);closeCsv();
+  const ds=[...new Set(made.map(c=>c.deck))];
+  toast(made.length+' tarjetas añadidas a '+(ds.length>1?ds.length+' mazos':'«'+ds[0]+'»'),()=>made.forEach(c=>del(c.id)));
   render();
 };
 
