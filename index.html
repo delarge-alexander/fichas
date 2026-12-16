@@ -65,6 +65,9 @@ details{margin-top:16px;color:var(--on)}
 .csv{margin-top:16px;padding:16px 18px 18px}
 .csv h2{font-size:20px;line-height:1.2;margin:0 0 6px}
 .csv p{margin:0 0 12px;color:var(--soft)}
+.ready{display:grid;gap:8px}
+.ready button{display:grid;text-align:left;gap:2px;border:2px solid var(--line);background:none;color:var(--ink);border-radius:12px;padding:12px 14px;min-height:56px;cursor:pointer}
+.ready b{font-size:17px}.ready span{color:var(--soft);font-size:14px}
 .cinfo{color:var(--ink)!important;font-weight:600;margin:12px 0 8px!important}
 .cprev{display:grid;gap:6px;margin-bottom:6px}
 .cprev div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px}
@@ -128,6 +131,11 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <textarea id="f-back" required></textarea>
 <div class="row"><button class="btn wide" type="submit">Guardar y añadir otra</button></div>
 </form>
+<div class="card csv">
+<h2>Mazos listos</h2>
+<p>Mazos preparados para empezar a estudiar. Tócalo, revisa y pulsa «Crear mazo».</p>
+<div id="ready" class="ready"></div>
+</div>
 <div class="card csv">
 <h2>Importar un mazo desde CSV</h2>
 <p>Elige un archivo .csv con una tarjeta por línea: <b>anverso;reverso</b>, separados por punto y coma. Las comas, puntos y comillas del texto se respetan. Sirve uno guardado desde Excel, Numbers o Google Sheets con punto y coma.</p>
@@ -437,11 +445,26 @@ function showCsv(){
   $('#c-go').disabled=!(list.length-dup);
   $('#c-go').style.opacity=$('#c-go').disabled?.5:1;
 }
+// mazos listos (archivos de la carpeta mazos/)
+const READY=[
+  {file:'mazos/capitales-del-mundo.csv',name:'Capitales del mundo',desc:'195 países: los 193 de la ONU, el Vaticano y Palestina'}
+];
+$('#ready').innerHTML=READY.map((r,i)=>`<button type="button" data-r="${i}"><b>${esc(r.name)}</b><span>${esc(r.desc)}</span></button>`).join('');
+$('#ready').addEventListener('click',async e=>{
+  const t=e.target.closest('[data-r]');if(!t)return;
+  const r=READY[+t.dataset.r];
+  try{const res=await fetch(r.file);if(!res.ok)throw 0;loadCsv(decode(await res.arrayBuffer()),r.name);}
+  catch(err){toast('No se pudo cargar el mazo. Comprueba tu conexión.');}
+});
 $('#c-pick').onclick=()=>$('#c-file').click();
+function decode(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(err){return new TextDecoder('windows-1252').decode(buf);}
+}
 $('#c-file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
-  const buf=await file.arrayBuffer();let text;
-  try{text=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(err){text=new TextDecoder('windows-1252').decode(buf);}
+  loadCsv(decode(await file.arrayBuffer()),file.name.replace(/\.(csv|tsv|txt)$/i,'').replace(/[_]+/g,' ').trim());
+};
+function loadCsv(text,deckName){
   text=text.replace(/^﻿/,'');
   // Archivos exportados de Anki: quitar líneas "#separator:tab", "#html:true"… y el HTML de los campos
   imp.html=/^#html:true/mi.test(text);
@@ -452,10 +475,11 @@ $('#c-file').onchange=async e=>{
     imp.rows=imp.rows.map(r=>r.map(clean));}
   const cols=imp.rows[0]?readCols(imp.rows[0]):{f:0,b:1,d:-1,isHead:false};
   imp.cols=cols;$('#c-head').checked=cols.isHead;
-  $('#c-deck').value=file.name.replace(/\.(csv|tsv|txt)$/i,'').replace(/[_]+/g,' ').trim()||'General';
+  $('#c-deck').value=deckName||'General';
   $('#c-box').classList.remove('hide');$('#c-pick').textContent='Elegir otro archivo';
   showCsv();
-};
+  $('#c-box').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
 $('#c-deck').addEventListener('input',showCsv);
 $('#c-head').addEventListener('change',showCsv);
 function closeCsv(){imp.rows=[];$('#c-box').classList.add('hide');$('#c-pick').textContent='Elegir archivo CSV';}
