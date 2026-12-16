@@ -447,7 +447,8 @@ function showCsv(){
 }
 // mazos listos (archivos de la carpeta mazos/)
 const READY=[
-  {file:'mazos/capitales-del-mundo.csv',name:'Capitales del mundo',desc:'195 países: los 193 de la ONU, el Vaticano y Palestina'}
+  {file:'mazos/capitales-del-mundo.csv',name:'Capitales del mundo',desc:'195 países: los 193 de la ONU, el Vaticano y Palestina'},
+  {file:'mazos/vocabulario-culto.csv',name:'Vocabulario culto',desc:'211 palabras de uso literario y culto, con definición y ejemplo'}
 ];
 $('#ready').innerHTML=READY.map((r,i)=>`<button type="button" data-r="${i}"><b>${esc(r.name)}</b><span>${esc(r.desc)}</span></button>`).join('');
 $('#ready').addEventListener('click',async e=>{
