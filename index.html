@@ -27,7 +27,7 @@ body{-webkit-tap-highlight-color:transparent}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0 10px;color:var(--on)}
 h1{font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0;font-weight:800}
 #sync{font-size:13px;opacity:.8}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:rgba(0,0,0,.18);padding:5px;border-radius:14px;margin-bottom:14px}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:rgba(0,0,0,.18);padding:5px;border-radius:14px;margin-bottom:14px}
 nav button{background:none;color:var(--on);border:0;border-radius:10px;min-height:44px;font:600 16px -apple-system,system-ui,sans-serif;cursor:pointer}
 nav button[aria-pressed=true]{background:var(--acc);color:#141a33}
 button,input,textarea,select{font:inherit;font-size:16px}
@@ -84,6 +84,13 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 .limits{margin-top:18px;text-align:center}.limits summary{justify-content:center}
 .limit{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--on);margin:8px auto 0;font-size:15px;max-width:340px}
 .limit select{width:auto;min-height:44px;padding:8px 10px}
+.csv .limit{color:var(--ink);max-width:none}
+.drow{border-top:2px solid var(--line);padding:12px 0;display:grid;gap:8px}
+.drow b{font-size:17px;overflow-wrap:anywhere}.drow span{display:block;color:var(--soft);font-size:14px}
+.drow .acts{display:flex;gap:8px;flex-wrap:wrap}
+.drow select{width:auto;min-height:44px;padding:8px 10px}
+.drow .del{border:2px solid var(--line);background:none;color:var(--red);border-radius:10px;min-height:44px;padding:0 12px;font-weight:600;cursor:pointer}
+.drow .del.sure{background:var(--red);color:#fff;border-color:var(--red)}
 .limit-info{color:var(--on);opacity:.85;text-align:center;font-size:14px;margin:8px 0 0}
 .limit label{margin:0;font-weight:600}
 .limit input{width:84px;text-align:center;padding:8px;min-height:44px}
@@ -115,23 +122,30 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <nav>
 <button id="t-study" data-v="study">Estudiar</button>
 <button id="t-add" data-v="add">Añadir</button>
-<button id="t-list" data-v="list">Mis tarjetas</button>
+<button id="t-list" data-v="list">Tarjetas</button>
+<button id="t-decks" data-v="decks">Mazos</button>
 </nav>
 
 <section id="v-study">
 <div class="chips" id="decks1"></div>
 <div id="studyBox"></div>
 <div class="stats" id="stats"></div>
-<details class="limits" id="pauseBox"><summary>Mazos en el estudio</summary>
-<p class="limit-info">Afecta a «Todos». Tocando el botón de un mazo puedes estudiarlo igualmente.</p>
-<div id="pauseList"></div>
-</details>
-<details class="limits"><summary>Límites diarios</summary>
+<p class="limit-info" id="nl-info"></p>
+<div class="row"><button class="btn ghost" type="button" data-go="decks">Elegir mazos y límites</button></div>
+</section>
+
+<section id="v-decks" class="hide">
+<div class="card csv">
+<h2>Mis mazos</h2>
+<p>Elige si cada mazo entra en el estudio de «Todos»: <b>Activo</b> (nuevas y repasos), <b>Sin nuevas</b> (solo repasos) o <b>Pausado</b> (nada). Un mazo pausado se puede estudiar igualmente tocando su botón en «Estudiar».</p>
+<div id="deckList"></div>
+</div>
+<div class="card csv">
+<h2>Límites diarios</h2>
 <div class="limit"><label for="nl">Nuevas al día, en total</label><input id="nl" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
 <div class="limit"><label for="nd">Nuevas al día, por mazo</label><input id="nd" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
 <div class="limit"><label for="nr">Repasos al día, en total</label><input id="nr" type="number" inputmode="numeric" min="0" max="9999" step="1"></div>
-</details>
-<p class="limit-info" id="nl-info"></p>
+</div>
 </section>
 
 <section id="v-add" class="hide">
@@ -408,13 +422,20 @@ function renderList(){
     :`<p class="count">${cards.size?'Nada coincide con la búsqueda.':'Todavía no hay tarjetas.'}</p>`;
 }
 
+function renderDecks(){
+  const ds=decks(),now=Date.now();
+  $('#deckList').innerHTML=ds.length?ds.map((d,i)=>{
+    const cs=all().filter(c=>c.deck===d),fresh=cs.filter(isNew).length,due=cs.filter(c=>!isNew(c)&&c.due<=now).length;
+    return `<div class="drow"><div><b>${esc(d)}</b><span>${cs.length} tarjeta${cs.length===1?'':'s'} · ${fresh} sin estudiar · ${due} repaso${due===1?'':'s'} pendiente${due===1?'':'s'}</span></div>
+    <div class="acts"><label class="hide" for="pz${i}">Estado de ${esc(d)}</label><select id="pz${i}" data-p="${esc(d)}">${[['','Activo'],['new','Sin nuevas'],['all','Pausado']].map(([v,t])=>`<option value="${v}"${pauseOf(d)===v?' selected':''}>${t}</option>`).join('')}</select>
+    <button type="button" class="del" data-deldeck="${esc(d)}" data-n="${cs.length}">Eliminar</button></div></div>`}).join('')
+    :'<p>Todavía no tienes mazos. Crea tarjetas en «Añadir».</p>';
+}
 function render(keepFocus){
-  for(const v of ['study','add','list']){$('#v-'+v).classList.toggle('hide',st.view!==v);$('#t-'+v).setAttribute('aria-pressed',st.view===v);}
+  for(const v of ['study','add','list','decks']){$('#v-'+v).classList.toggle('hide',st.view!==v);$('#t-'+v).setAttribute('aria-pressed',st.view===v);}
   $('#deckNames').innerHTML=decks().map(d=>`<option value="${esc(d)}">`).join('');
-  if(st.view==='study'){chips($('#decks1'));renderStudy();
-    const ds=decks();$('#pauseBox').classList.toggle('hide',!ds.length);
-    if(!$('#pauseList').contains(document.activeElement))
-      $('#pauseList').innerHTML=ds.map((d,i)=>`<div class="limit"><label for="pz${i}">${esc(d)}</label><select id="pz${i}" data-p="${esc(d)}">${[['','Activo'],['new','Sin nuevas'],['all','Pausado']].map(([v,t])=>`<option value="${v}"${pauseOf(d)===v?' selected':''}>${t}</option>`).join('')}</select></div>`).join('');}
+  if(st.view==='study'){chips($('#decks1'));renderStudy();}
+  if(st.view==='decks'&&!$('#deckList').contains(document.activeElement))renderDecks();
   if(st.view==='list'){chips($('#decks2'));if(!(keepFocus&&document.activeElement?.closest('[data-edit]')))renderList();}
 }
 
@@ -424,7 +445,7 @@ function toast(msg,undo){
   $('#toastMsg').textContent=msg;st.undo=undo||null;$('#toastUndo').classList.toggle('hide',!undo);
   $('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),4000);
 }
-$('#toastUndo').onclick=()=>{st.undo?.();st.undo=null;$('#toast').classList.remove('on');render();};
+$('#toastUndo').onclick=()=>{st.undo?.();st.undo=null;$('#toast').classList.remove('on');render();if(st.view==='decks')renderDecks();};
 
 // ---------- acciones ----------
 function go(v){st.view=v;st.edit=null;render();if(v==='add')setTimeout(()=>$('#f-front').focus(),0);}
@@ -608,9 +629,22 @@ $('#copyAll').onclick=async()=>{
 };
 
 // límite de nuevas
-$('#pauseList').addEventListener('change',e=>{
+$('#deckList').addEventListener('change',e=>{
   const sel=e.target.closest('select[data-p]');if(!sel)return;
-  setPause(sel.dataset.p,sel.value);sel.blur();st.cur=null;st.shown=false;render();
+  setPause(sel.dataset.p,sel.value);sel.blur();st.cur=null;st.shown=false;render();renderDecks();
+  toast('«'+sel.dataset.p+'»: '+sel.options[sel.selectedIndex].text);
+});
+$('#deckList').addEventListener('click',e=>{
+  const t=e.target.closest('[data-deldeck]');if(!t)return;
+  if(!t.classList.contains('sure')){
+    t.classList.add('sure');t.textContent='¿Borrar '+t.dataset.n+'?';
+    setTimeout(()=>{if(t.isConnected){t.classList.remove('sure');t.textContent='Eliminar';}},4000);return;
+  }
+  const d=t.dataset.deldeck,gone=all().filter(c=>c.deck===d),was=pauseOf(d);
+  gone.forEach(c=>del(c.id));setPause(d,'');
+  if(st.deck===d)st.deck='';st.cur=null;st.shown=false;
+  toast('Mazo «'+d+'» eliminado ('+gone.length+' tarjetas)',()=>{gone.forEach(put);setPause(d,was);});
+  t.blur();render();renderDecks();
 });
 for(const [id,key,max] of [['nl','newDay',999],['nd','newDeck',999],['nr','revDay',9999]]){
   $('#'+id).value=cfg[key];
