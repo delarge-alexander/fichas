@@ -216,25 +216,32 @@ function newCard(front,back,deck){return{id:uid(),front,back,deck:deck||'General
 // Pasos de aprendizaje (minutos): tarjeta nueva y tarjeta olvidada.
 const STEPS=[1,10], RESTEPS=[10], AHEAD=20*MIN;
 const isLearning=c=>!(c.ivl>=1);
+// Inicio (medianoche local) del día que está a «d» días de hoy.
+function dayStart(d){const x=new Date();x.setHours(0,0,0,0);x.setDate(x.getDate()+d);return x.getTime()}
 function next(c,g){
   const n={...c},now=Date.now();
   let ease=c.ease||2.5;
   if(!c.reps) n.intro=now;
   if(isLearning(c)){
     const steps=c.rl?RESTEPS:STEPS, s=Math.min(c.step||0,steps.length-1);
-    const grad=ivl=>{n.ivl=ivl;n.step=0;n.rl=false;n.due=now+ivl*DAY;};
+    const grad=ivl=>{n.ivl=ivl;n.step=0;n.rl=false;n.due=dayStart(ivl);};
     if(g===0){n.step=0;n.due=now+steps[0]*MIN;}
     else if(g===1){n.step=s;n.due=now+Math.round(s===0&&steps.length>1?(steps[0]+steps[1])/2:steps[s]*1.5)*MIN;}
     else if(g===2){if(s+1<steps.length){n.step=s+1;n.due=now+steps[s+1]*MIN;}else grad(1);}
     else grad(c.rl?2:4);
   }else{
-    let ivl=c.ivl;
     if(g===0){ease=Math.max(1.3,ease-.2);n.lapses=(c.lapses||0)+1;n.ivl=0;n.step=0;n.rl=true;n.due=now+RESTEPS[0]*MIN;}
     else{
-      if(g===1){ease=Math.max(1.3,ease-.15);ivl=Math.max(ivl+1,ivl*1.2);}
-      else if(g===2)ivl=Math.max(ivl+1,ivl*ease);
-      else{ease+=.15;ivl=Math.max(ivl+2,ivl*ease*1.3);}
-      n.ivl=Math.round(ivl*10)/10;n.due=now+n.ivl*DAY;
+      // Como en Anki: días enteros y cada botón da al menos un día más que el anterior.
+      // Si la repasas con retraso y la sabías, el retraso cuenta (la mitad para «Bien»).
+      const ivl=Math.max(1,Math.round(c.ivl)), late=Math.max(0,Math.floor((today0()-new Date(c.due).setHours(0,0,0,0))/DAY));
+      const hard=Math.max(ivl+1,Math.round(ivl*1.2));
+      const good=Math.max(hard+1,Math.round((ivl+late/2)*ease));
+      const easy=Math.max(good+1,Math.round((ivl+late)*ease*1.3));
+      n.ivl=[0,hard,good,easy][g];
+      if(g===1)ease=Math.max(1.3,ease-.15);
+      if(g===3)ease+=.15;
+      n.due=dayStart(n.ivl);
     }
   }
   n.ease=Math.round(ease*100)/100;n.reps=(c.reps||0)+1;n.last=now;
@@ -244,8 +251,10 @@ function human(ms){
   const m=Math.round(ms/MIN);
   if(m<2) return '<1 min'; if(m<60) return m+' min';
   const d=ms/DAY; if(d<1) return Math.round(ms/36e5)+' h';
-  if(d<31) return Math.round(d)+' d'; if(d<365) return Math.round(d/30)+' mes';
-  return (d/365).toFixed(1)+' años';
+  const dec=x=>(Math.round(x*10)/10).toString().replace('.',',');
+  if(d<60) return Math.round(d)+' d';
+  if(d<365) return dec(d/30.4)+' meses';
+  const y=dec(d/365);return y+(y==='1'?' año':' años');
 }
 
 // ---------- datos derivados ----------
@@ -362,7 +371,7 @@ function renderStudy(){
       isFinite(soon)?'El próximo repaso toca dentro de '+human(soon-Date.now())+'.':''].filter(Boolean).join(' ');
     box.innerHTML=`<div class="card ruled empty"><h2>¡Al día!</h2><p>${msg}</p><button class="btn" type="button" id="cramBtn">Repasar igualmente</button></div>`;
   }else{
-    const prev=[0,1,2,3].map(g=>human(next(c,g).due-Date.now()));
+    const prev=[0,1,2,3].map(g=>{const n=next(c,g);return n.ivl>=1?human(n.ivl*DAY):human(n.due-Date.now())});
     box.innerHTML=`<div class="card ruled"><div class="face" id="face" role="button" tabindex="0" aria-label="Mostrar respuesta">
       <div class="meta"><span>${esc(c.deck)}</span><span>${st.cram?'Repaso libre':isNew(c)?'Nueva · '+q.length+' pendiente'+(q.length>1?'s':''):isLearning(c)?'Aprendiendo · '+q.length+' pendiente'+(q.length>1?'s':''):q.length+' pendiente'+(q.length>1?'s':'')}</span></div>
       <div class="q${c.front.length>80?' long':''}">${esc(c.front)}</div>
