@@ -90,6 +90,9 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 .drow .acts{display:flex;gap:8px;flex-wrap:wrap}
 .drow select{width:auto;min-height:44px;padding:8px 10px}
 .drow .del{border:2px solid var(--line);background:none;color:var(--red);border-radius:10px;min-height:44px;padding:0 12px;font-weight:600;cursor:pointer}
+.drow .inv{border:2px solid var(--line);background:none;color:var(--ink);border-radius:10px;min-height:44px;padding:0 12px;font-weight:600;cursor:pointer}
+.drow form{display:grid;gap:8px;background:var(--line);border-radius:10px;padding:10px 12px}
+.drow form label{font-size:14px;font-weight:600}.drow form .acts button{min-height:44px;padding:0 14px}
 .drow .del.sure{background:var(--red);color:#fff;border-color:var(--red)}
 .limit-info{color:var(--on);opacity:.85;text-align:center;font-size:14px;margin:8px 0 0}
 .limit label{margin:0;font-weight:600}
@@ -137,7 +140,7 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <section id="v-decks" class="hide">
 <div class="card csv">
 <h2>Mis mazos</h2>
-<p>Elige si cada mazo entra en el estudio de «Todos»: <b>Activo</b> (nuevas y repasos), <b>Sin nuevas</b> (solo repasos) o <b>Pausado</b> (nada). Un mazo pausado se puede estudiar igualmente tocando su botón en «Estudiar».</p>
+<p>Elige si cada mazo entra en el estudio de «Todos»: <b>Activo</b> (nuevas y repasos), <b>Sin nuevas</b> (solo repasos) o <b>Pausado</b> (nada). Un mazo pausado se puede estudiar igualmente tocando su botón en «Estudiar». Con <b>Al revés</b> creas una copia del mazo con anverso y reverso intercambiados, con el nombre que quieras.</p>
 <div id="deckList"></div>
 </div>
 <div class="card csv">
@@ -428,7 +431,11 @@ function renderDecks(){
     const cs=all().filter(c=>c.deck===d),fresh=cs.filter(isNew).length,due=cs.filter(c=>!isNew(c)&&c.due<=now).length;
     return `<div class="drow"><div><b>${esc(d)}</b><span>${cs.length} tarjeta${cs.length===1?'':'s'} · ${fresh} sin estudiar · ${due} repaso${due===1?'':'s'} pendiente${due===1?'':'s'}</span></div>
     <div class="acts"><label class="hide" for="pz${i}">Estado de ${esc(d)}</label><select id="pz${i}" data-p="${esc(d)}">${[['','Activo'],['new','Sin nuevas'],['all','Pausado']].map(([v,t])=>`<option value="${v}"${pauseOf(d)===v?' selected':''}>${t}</option>`).join('')}</select>
-    <button type="button" class="del" data-deldeck="${esc(d)}" data-n="${cs.length}">Eliminar</button></div></div>`}).join('')
+    <button type="button" class="inv" data-inv="${esc(d)}">Al revés</button>
+    <button type="button" class="del" data-deldeck="${esc(d)}" data-n="${cs.length}">Eliminar</button></div>${st.revOf===d?`
+    <form class="revf" data-src="${esc(d)}"><label for="rv${i}">Nombre del mazo al revés (anverso y reverso intercambiados)</label>
+    <input id="rv${i}" value="${esc(d)} (al revés)" autocomplete="off" enterkeyhint="done">
+    <div class="acts"><button class="btn" type="submit">Crear</button><button class="btn alt" type="button" data-invno>Cancelar</button></div></form>`:''}</div>`}).join('')
     :'<p>Todavía no tienes mazos. Crea tarjetas en «Añadir».</p>';
 }
 function render(keepFocus){
@@ -635,6 +642,9 @@ $('#deckList').addEventListener('change',e=>{
   toast('«'+sel.dataset.p+'»: '+sel.options[sel.selectedIndex].text);
 });
 $('#deckList').addEventListener('click',e=>{
+  const iv=e.target.closest('[data-inv]');
+  if(iv){st.revOf=st.revOf===iv.dataset.inv?'':iv.dataset.inv;iv.blur();renderDecks();const f=$('.revf input');if(f){f.focus();f.select();}return;}
+  if(e.target.closest('[data-invno]')){st.revOf='';e.target.blur();renderDecks();return;}
   const t=e.target.closest('[data-deldeck]');if(!t)return;
   if(!t.classList.contains('sure')){
     t.classList.add('sure');t.textContent='¿Borrar '+t.dataset.n+'?';
@@ -645,6 +655,23 @@ $('#deckList').addEventListener('click',e=>{
   if(st.deck===d)st.deck='';st.cur=null;st.shown=false;
   toast('Mazo «'+d+'» eliminado ('+gone.length+' tarjetas)',()=>{gone.forEach(put);setPause(d,was);});
   t.blur();render();renderDecks();
+});
+// crear un mazo al revés (anverso y reverso intercambiados)
+$('#deckList').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=e.target,src=f.dataset.src,name=f.querySelector('input').value.trim().replace(/\s+/g,' ');
+  if(!name){toast('Escribe un nombre para el mazo');return;}
+  if(name===src){toast('Ponle un nombre distinto al del mazo original');return;}
+  const have=new Set(all().filter(c=>c.deck===name).map(c=>c.front+'\u0000'+c.back));
+  const made=[];
+  for(const c of all().filter(c=>c.deck===src)){
+    const k=c.back+'\u0000'+c.front;if(have.has(k))continue;have.add(k);
+    const n=newCard(c.back,c.front,name);n.created+=made.length;made.push(n);
+  }
+  made.forEach(c=>cards.set(c.id,c));saveLocal();
+  st.revOf='';document.activeElement?.blur();st.cur=null;st.shown=false;render();renderDecks();
+  toast(made.length?'Creado «'+name+'» con '+made.length+' tarjetas':'«'+name+'» ya tenía todas esas tarjetas',
+    made.length?()=>{made.forEach(c=>cards.delete(c.id));saveLocal();}:null);
 });
 for(const [id,key,max] of [['nl','newDay',999],['nd','newDeck',999],['nr','revDay',9999]]){
   $('#'+id).value=cfg[key];
