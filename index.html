@@ -35,6 +35,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:4px}
 .chips button{flex:none;border:2px solid rgba(255,255,255,.5);background:none;color:var(--on);border-radius:99px;padding:6px 14px;min-height:40px;cursor:pointer;font-weight:600}
 .chips button[aria-pressed=true]{background:var(--on);color:#1f3fbf;border-color:var(--on)}
+.chips small{font-size:13px;font-weight:400;opacity:.8;margin-left:6px}
 .chips b{font-weight:800;margin-left:6px}
 .card{background:var(--card);border-radius:14px;box-shadow:0 10px 0 rgba(0,0,0,.18);overflow:hidden;position:relative}
 .ruled{background-image:linear-gradient(var(--card) 0 54px,transparent 54px),repeating-linear-gradient(to bottom,transparent 0 31px,var(--line) 31px 32px)}
@@ -82,6 +83,7 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 .stats{display:flex;justify-content:center;gap:22px;color:var(--on);margin-top:16px;font-size:15px;flex-wrap:wrap}
 .limits{margin-top:18px;text-align:center}.limits summary{justify-content:center}
 .limit{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--on);margin:8px auto 0;font-size:15px;max-width:340px}
+.limit select{width:auto;min-height:44px;padding:8px 10px}
 .limit-info{color:var(--on);opacity:.85;text-align:center;font-size:14px;margin:8px 0 0}
 .limit label{margin:0;font-weight:600}
 .limit input{width:84px;text-align:center;padding:8px;min-height:44px}
@@ -120,6 +122,10 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <div class="chips" id="decks1"></div>
 <div id="studyBox"></div>
 <div class="stats" id="stats"></div>
+<details class="limits" id="pauseBox"><summary>Mazos en el estudio</summary>
+<p class="limit-info">Afecta a «Todos». Tocando el botón de un mazo puedes estudiarlo igualmente.</p>
+<div id="pauseList"></div>
+</details>
 <details class="limits"><summary>Límites diarios</summary>
 <div class="limit"><label for="nl">Nuevas al día, en total</label><input id="nl" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
 <div class="limit"><label for="nd">Nuevas al día, por mazo</label><input id="nd" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
@@ -285,6 +291,13 @@ const newLeftAll=()=>Math.max(0,cfg.newDay-sumOf('n'));
 const newLeftDeck=deck=>Math.max(0,cfg.newDeck-doneN(deck));
 const revLeft=()=>Math.max(0,cfg.revDay-sumOf('r'));
 const isNew=c=>!c.reps;
+// Pausa por mazo: '' activo, 'new' sin nuevas (los repasos siguen), 'all' pausado del todo.
+// Solo afecta a «Todos»: tocando el botón del mazo se puede estudiar igualmente.
+let pause={};try{pause=JSON.parse(localStorage.getItem(LS+'.pause')||'{}')||{}}catch(e){}
+const pauseOf=d=>pause[d]||'';
+function setPause(d,v){if(v)pause[d]=v;else delete pause[d];try{localStorage.setItem(LS+'.pause',JSON.stringify(pause))}catch(e){}}
+const inStudy=(c,deck)=>deck?c.deck===deck:pauseOf(c.deck)!=='all';     // entra en la sesión
+const newOk=(c,deck)=>deck?c.deck===deck:!pauseOf(c.deck);             // puede dar nuevas
 // Orden aleatorio pero estable durante el día (no cambia en cada pantalla).
 function rnd(id){let h=2166136261;for(const ch of id+dayKey()){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 const shuffle=list=>list.sort((a,b)=>rnd(a.id)-rnd(b.id));
@@ -294,11 +307,11 @@ const shuffle=list=>list.sort((a,b)=>rnd(a.id)-rnd(b.id));
 //  - repasos vencidos: hasta el límite de repasos del día
 //  - nuevas: hasta el límite por mazo y el global; con «Todos» se reparten por turnos entre mazos
 function dueFor(deck){
-  const now=Date.now(),pool=all().filter(c=>!deck||c.deck===deck);
+  const now=Date.now(),pool=all().filter(c=>inStudy(c,deck));
   const learn=pool.filter(c=>!isNew(c)&&isLearning(c)&&c.due<=now);
   const rev=pool.filter(c=>!isNew(c)&&!isLearning(c)&&c.due<=now).sort((a,b)=>a.due-b.due).slice(0,revLeft());
   const byDeck={};
-  for(const c of pool.filter(isNew).sort((a,b)=>(a.created||0)-(b.created||0)))(byDeck[c.deck]||(byDeck[c.deck]=[])).push(c);
+  for(const c of pool.filter(c=>isNew(c)&&newOk(c,deck)).sort((a,b)=>(a.created||0)-(b.created||0)))(byDeck[c.deck]||(byDeck[c.deck]=[])).push(c);
   const names=Object.keys(byDeck).sort((a,b)=>rnd(a)-rnd(b)),room={};
   for(const n of names) room[n]=Math.min(newLeftDeck(n),byDeck[n].length);
   // Reparto justo: cada nueva va al mazo que menos nuevas lleva hoy (contando las ya estudiadas).
@@ -313,7 +326,7 @@ function dueFor(deck){
 }
 const dueOf=()=>dueFor(st.deck);
 function queue(){
-  const pool=all().filter(inDeck);
+  const pool=all().filter(c=>inStudy(c,st.deck));
   if(st.cram) return pool.sort((a,b)=>(a.last||0)-(b.last||0));
   const q=dueOf();
   if(q.length) return q;
@@ -327,7 +340,7 @@ function chips(el){
   const ds=decks();
   const n=d=>dueFor(d).length;
   el.innerHTML=[['',`Todos`],...ds.map(d=>[d,d])].map(([v,t])=>
-    `<button type="button" data-d="${esc(v)}" aria-pressed="${st.deck===v}">${esc(t)}${n(v)?`<b>${n(v)}</b>`:''}</button>`).join('');
+    `<button type="button" data-d="${esc(v)}" aria-pressed="${st.deck===v}">${esc(t)}${n(v)?`<b>${n(v)}</b>`:''}${v&&pauseOf(v)?`<small>${pauseOf(v)==='all'?'pausado':'sin nuevas'}</small>`:''}</button>`).join('');
   el.classList.toggle('hide',!ds.length);
 }
 
@@ -341,7 +354,7 @@ function renderStudy(){
   if(!st.cur||!q.find(c=>c.id===st.cur)){st.cur=q[0]?.id||null;st.shown=false;}
   const c=cards.get(st.cur);
   if(!c){
-    const pool=all().filter(inDeck),waiting=pool.filter(isNew).length;
+    const pool=all().filter(c=>inStudy(c,st.deck)),waiting=pool.filter(c=>isNew(c)&&newOk(c,st.deck)).length;
     const soon=pool.filter(x=>!isNew(x)).reduce((m,x)=>Math.min(m,x.due),Infinity);
     const msg=[st.done?`Has repasado ${st.done} tarjeta${st.done>1?'s':''}.`:'',
       waiting?(newLeftAll()===0?`Has llegado al límite de ${cfg.newDay} nuevas de hoy`:`Has llegado al límite de ${cfg.newDeck} nuevas por mazo`)+`; quedan ${waiting} para los próximos días.`:'',
@@ -389,7 +402,10 @@ function renderList(){
 function render(keepFocus){
   for(const v of ['study','add','list']){$('#v-'+v).classList.toggle('hide',st.view!==v);$('#t-'+v).setAttribute('aria-pressed',st.view===v);}
   $('#deckNames').innerHTML=decks().map(d=>`<option value="${esc(d)}">`).join('');
-  if(st.view==='study'){chips($('#decks1'));renderStudy();}
+  if(st.view==='study'){chips($('#decks1'));renderStudy();
+    const ds=decks();$('#pauseBox').classList.toggle('hide',!ds.length);
+    if(!$('#pauseList').contains(document.activeElement))
+      $('#pauseList').innerHTML=ds.map((d,i)=>`<div class="limit"><label for="pz${i}">${esc(d)}</label><select id="pz${i}" data-p="${esc(d)}">${[['','Activo'],['new','Sin nuevas'],['all','Pausado']].map(([v,t])=>`<option value="${v}"${pauseOf(d)===v?' selected':''}>${t}</option>`).join('')}</select></div>`).join('');}
   if(st.view==='list'){chips($('#decks2'));if(!(keepFocus&&document.activeElement?.closest('[data-edit]')))renderList();}
 }
 
@@ -583,6 +599,10 @@ $('#copyAll').onclick=async()=>{
 };
 
 // límite de nuevas
+$('#pauseList').addEventListener('change',e=>{
+  const sel=e.target.closest('select[data-p]');if(!sel)return;
+  setPause(sel.dataset.p,sel.value);sel.blur();st.cur=null;st.shown=false;render();
+});
 for(const [id,key,max] of [['nl','newDay',999],['nd','newDeck',999],['nr','revDay',9999]]){
   $('#'+id).value=cfg[key];
   $('#'+id).addEventListener('change',e=>{
