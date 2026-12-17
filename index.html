@@ -79,7 +79,9 @@ details{margin-top:16px;color:var(--on)}
 details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details .card{padding:14px 18px 18px;color:var(--ink)}
 .stats{display:flex;justify-content:center;gap:22px;color:var(--on);margin-top:16px;font-size:15px;flex-wrap:wrap}
-.limit{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;color:var(--on);margin-top:20px;font-size:15px}
+.limits{margin-top:18px;text-align:center}.limits summary{justify-content:center}
+.limit{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--on);margin:8px auto 0;font-size:15px;max-width:340px}
+.limit-info{color:var(--on);opacity:.85;text-align:center;font-size:14px;margin:8px 0 0}
 .limit label{margin:0;font-weight:600}
 .limit input{width:84px;text-align:center;padding:8px;min-height:44px}
 .limit span{opacity:.85}
@@ -117,7 +119,12 @@ details .card{padding:14px 18px 18px;color:var(--ink)}
 <div class="chips" id="decks1"></div>
 <div id="studyBox"></div>
 <div class="stats" id="stats"></div>
-<div class="limit"><label for="nl">Tarjetas nuevas al día</label><input id="nl" type="number" inputmode="numeric" min="0" max="999" step="1"><span id="nl-info"></span></div>
+<details class="limits"><summary>Límites diarios</summary>
+<div class="limit"><label for="nl">Nuevas al día, en total</label><input id="nl" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
+<div class="limit"><label for="nd">Nuevas al día, por mazo</label><input id="nd" type="number" inputmode="numeric" min="0" max="999" step="1"></div>
+<div class="limit"><label for="nr">Repasos al día, en total</label><input id="nr" type="number" inputmode="numeric" min="0" max="9999" step="1"></div>
+</details>
+<p class="limit-info" id="nl-info"></p>
 </section>
 
 <section id="v-add" class="hide">
@@ -238,19 +245,70 @@ function human(ms){
 const all=()=>[...cards.values()];
 const inDeck=c=>!st.deck||c.deck===st.deck;
 const decks=()=>[...new Set(all().map(c=>c.deck))].sort((a,b)=>a.localeCompare(b,'es'));
-// Límite de tarjetas nuevas al día (para todos los mazos juntos)
-let newLimit=20;
-try{const v=parseInt(localStorage.getItem(LS+'.new'),10);if(v>=0)newLimit=v;}catch(e){}
+// ---------- límites diarios ----------
+// Ajustes: nuevas al día en total, nuevas al día por mazo y repasos al día (en total).
+const cfg={newDay:20,newDeck:10,revDay:999};
+try{
+  const n=parseInt(localStorage.getItem(LS+'.new'),10);if(n>=0)cfg.newDay=n;   // clave antigua, se conserva
+  Object.assign(cfg,JSON.parse(localStorage.getItem(LS+'.cfg')||'{}'));
+}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem(LS+'.cfg',JSON.stringify(cfg));localStorage.setItem(LS+'.new',cfg.newDay)}catch(e){}};
 const today0=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
-const introToday=()=>all().filter(c=>c.intro>=today0()).length;
-const newLeft=()=>Math.max(0,newLimit-introToday());
+const dayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+// Contador de hoy, por mazo: {day:'2026-12-17', decks:{'Inglés':{n:3,r:12}}}. Se reinicia al cambiar de día.
+let tally=null;
+function today(){
+  const k=dayKey();
+  if(tally&&tally.day===k) return tally;
+  try{tally=JSON.parse(localStorage.getItem(LS+'.today')||'null')}catch(e){tally=null}
+  if(!tally||!tally.decks){
+    // Migración: la versión anterior no guardaba contador; se reconstruye el de hoy a partir de las tarjetas.
+    tally={day:k,decks:{}};const t0=today0();
+    for(const c of cards.values()){
+      if(c.intro>=t0) bump(c.deck,'n',1,false);
+      else if(c.last>=t0&&c.ivl>=1) bump(c.deck,'r',1,false);
+    }
+    saveTally();
+  }
+  if(tally.day!==k){tally={day:k,decks:{}};saveTally();}
+  return tally;
+}
+function saveTally(){try{localStorage.setItem(LS+'.today',JSON.stringify(tally))}catch(e){}}
+function bump(deck,kind,by,save=true){
+  const d=tally.decks[deck]||(tally.decks[deck]={n:0,r:0});
+  d[kind]=Math.max(0,d[kind]+by);if(save)saveTally();
+}
+const doneN=deck=>(today().decks[deck]||{n:0}).n;
+const sumOf=kind=>Object.values(today().decks).reduce((t,d)=>t+(d[kind]||0),0);
+const newLeftAll=()=>Math.max(0,cfg.newDay-sumOf('n'));
+const newLeftDeck=deck=>Math.max(0,cfg.newDeck-doneN(deck));
+const revLeft=()=>Math.max(0,cfg.revDay-sumOf('r'));
 const isNew=c=>!c.reps;
-// Lo que toca hoy en un mazo ('' = todos): repasos vencidos + nuevas hasta el límite
+// Orden aleatorio pero estable durante el día (no cambia en cada pantalla).
+function rnd(id){let h=2166136261;for(const ch of id+dayKey()){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+const shuffle=list=>list.sort((a,b)=>rnd(a.id)-rnd(b.id));
+
+// Lo que toca hoy en un mazo ('' = todos):
+//  - tarjetas en aprendizaje vencidas: sin límite
+//  - repasos vencidos: hasta el límite de repasos del día
+//  - nuevas: hasta el límite por mazo y el global; con «Todos» se reparten por turnos entre mazos
 function dueFor(deck){
   const now=Date.now(),pool=all().filter(c=>!deck||c.deck===deck);
-  const rev=pool.filter(c=>!isNew(c)&&c.due<=now).sort((a,b)=>a.due-b.due);
-  const fresh=pool.filter(isNew).sort((a,b)=>(a.created||0)-(b.created||0)).slice(0,newLeft());
-  return rev.concat(fresh);
+  const learn=pool.filter(c=>!isNew(c)&&isLearning(c)&&c.due<=now);
+  const rev=pool.filter(c=>!isNew(c)&&!isLearning(c)&&c.due<=now).sort((a,b)=>a.due-b.due).slice(0,revLeft());
+  const byDeck={};
+  for(const c of pool.filter(isNew).sort((a,b)=>(a.created||0)-(b.created||0)))(byDeck[c.deck]||(byDeck[c.deck]=[])).push(c);
+  const names=Object.keys(byDeck).sort((a,b)=>rnd(a)-rnd(b)),room={};
+  for(const n of names) room[n]=Math.min(newLeftDeck(n),byDeck[n].length);
+  // Reparto justo: cada nueva va al mazo que menos nuevas lleva hoy (contando las ya estudiadas).
+  const fresh=[];let left=newLeftAll();
+  const byDeckTaken={};for(const n of names)byDeckTaken[n]=0;
+  while(left>0){
+    const open=names.filter(n=>room[n]>0);if(!open.length)break;
+    const n=open.reduce((m,x)=>doneN(x)+byDeckTaken[x]<doneN(m)+byDeckTaken[m]?x:m);
+    fresh.push(byDeck[n].shift());room[n]--;byDeckTaken[n]++;left--;
+  }
+  return shuffle(learn.concat(rev,fresh));
 }
 const dueOf=()=>dueFor(st.deck);
 function queue(){
@@ -285,7 +343,8 @@ function renderStudy(){
     const pool=all().filter(inDeck),waiting=pool.filter(isNew).length;
     const soon=pool.filter(x=>!isNew(x)).reduce((m,x)=>Math.min(m,x.due),Infinity);
     const msg=[st.done?`Has repasado ${st.done} tarjeta${st.done>1?'s':''}.`:'',
-      waiting?`Ya has visto las ${newLimit} nuevas de hoy; quedan ${waiting} para los próximos días.`:'',
+      waiting?(newLeftAll()===0?`Has llegado al límite de ${cfg.newDay} nuevas de hoy`:`Has llegado al límite de ${cfg.newDeck} nuevas por mazo`)+`; quedan ${waiting} para los próximos días.`:'',
+      revLeft()===0?`Has llegado al límite de ${cfg.revDay} repasos de hoy.`:'',
       isFinite(soon)?'El próximo repaso toca dentro de '+human(soon-Date.now())+'.':''].filter(Boolean).join(' ');
     box.innerHTML=`<div class="card ruled empty"><h2>¡Al día!</h2><p>${msg}</p><button class="btn" type="button" id="cramBtn">Repasar igualmente</button></div>`;
   }else{
@@ -303,7 +362,8 @@ function renderStudy(){
   const learned=pool.filter(x=>x.ivl>=21).length,fresh=pool.filter(isNew).length;
   $('#stats').innerHTML=[[dueOf().length,'para hoy'],[fresh,'sin estudiar'],[learned,'dominadas'],[pool.length,'en total']]
     .map(([n,t])=>`<div><b>${n}</b>${t}</div>`).join('');
-  $('#nl-info').textContent=`Hoy llevas ${introToday()} de ${newLimit}.`;
+  const per=Object.entries(today().decks).filter(([,d])=>d.n).map(([k,d])=>`${k} ${d.n}/${cfg.newDeck}`);
+  $('#nl-info').textContent=`Nuevas hoy: ${sumOf('n')} de ${cfg.newDay}`+(per.length?` (${per.join(', ')})`:'')+`. Repasos hoy: ${sumOf('r')}.`;
 }
 
 function renderList(){
@@ -347,8 +407,10 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 function reveal(){if(st.cur&&!st.shown){st.shown=true;renderStudy();}}
 function rate(g){
   const c=cards.get(st.cur);if(!c)return;
-  const before={...c};put(next(c,g));st.done++;st.cur=null;st.shown=false;
-  toast(['Otra vez','Difícil','Bien','Fácil'][g],()=>{put(before);st.done--;st.cur=before.id;st.shown=true;});
+  const before={...c},kind=isNew(c)?'n':!isLearning(c)?'r':null,day=dayKey();
+  if(kind){today();bump(c.deck,kind,1);}
+  put(next(c,g));st.done++;st.cur=null;st.shown=false;
+  toast(['Otra vez','Difícil','Bien','Fácil'][g],()=>{put(before);if(kind&&day===dayKey())bump(before.deck,kind,-1);st.done--;st.cur=before.id;st.shown=true;});
   render();
 }
 $('#v-study').addEventListener('click',e=>{
@@ -519,12 +581,13 @@ $('#copyAll').onclick=async()=>{
 };
 
 // límite de nuevas
-$('#nl').value=newLimit;
-$('#nl').addEventListener('change',e=>{
-  const v=Math.max(0,Math.min(999,parseInt(e.target.value,10)||0));
-  newLimit=v;e.target.value=v;try{localStorage.setItem(LS+'.new',v)}catch(err){}
-  st.cur=null;st.shown=false;render();
-});
+for(const [id,key,max] of [['nl','newDay',999],['nd','newDeck',999],['nr','revDay',9999]]){
+  $('#'+id).value=cfg[key];
+  $('#'+id).addEventListener('change',e=>{
+    const v=Math.max(0,Math.min(max,parseInt(e.target.value,10)||0));
+    cfg[key]=v;e.target.value=v;saveCfg();st.cur=null;st.shown=false;render();
+  });
+}
 
 // copia de seguridad
 $('#exp').onclick=async()=>{
